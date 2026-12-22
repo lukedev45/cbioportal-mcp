@@ -102,6 +102,49 @@ LIMIT 200;
 
 If the requested attribute is absent, say it is absent and offer the closest available attribute as a proxy only with an explicit caveat.
 
+### Receptor-Status Subtypes (Patient-Level, Explicit Missing Values)
+
+When counting patients by receptor-status subtypes (e.g., Luminal / HR+, HER2+, TNBC):
+
+1. **Inspect every distinct value first** for each receptor attribute (`ER_STATUS`, `PR_STATUS`, `HR_POSITIVE`, `HER2_POSITIVE`, `HER2_STATUS`, etc.) so study-specific blank or indeterminate tokens — such as `QUESTION_LEFT_BLANK`, `Unknown`, `Equivocal`, `Indeterminate`, `NA`, or `''` — are handled explicitly.
+2. **Count at the patient level** (`GROUP BY patient_unique_id`, counting distinct patients) — never join sample-level rows directly into a patient-level subtype count, or multi-sample patients will be double-counted.
+3. **Normalize each receptor in a per-patient subquery before classifying** — this avoids ClickHouse aggregate-inside-`CASE` errors, and ensures `Unknown / Incomplete` is checked **before** assigning `Luminal`, `HER2+`, or `TNBC`. Never let `CASE` / `multiIf` branch order silently classify an `HR = QUESTION_LEFT_BLANK` + `HER2 = YES` patient as `HER2+`.
+
+```sql
+SELECT
+    multiIf(
+        hr = 'UNKNOWN' OR her2 = 'UNKNOWN', 'Unknown / Incomplete',
+        hr = 'POSITIVE', 'Luminal (HR+)',
+        hr = 'NEGATIVE' AND her2 = 'POSITIVE', 'HER2+ (HR-/HER2+)',
+        'TNBC (HR-/HER2-)'
+    ) AS subtype,
+    count() AS patients
+FROM (
+    SELECT
+        patient_unique_id,
+        multiIf(
+            anyIf(upper(attribute_value), attribute_name = 'HR_POSITIVE') IN ('YES', 'POSITIVE'), 'POSITIVE',
+            anyIf(upper(attribute_value), attribute_name = 'HR_POSITIVE') IN ('NO', 'NEGATIVE'), 'NEGATIVE',
+            'UNKNOWN'
+        ) AS hr,
+        multiIf(
+            anyIf(upper(attribute_value), attribute_name = 'HER2_POSITIVE') IN ('YES', 'POSITIVE'), 'POSITIVE',
+            anyIf(upper(attribute_value), attribute_name = 'HER2_POSITIVE') IN ('NO', 'NEGATIVE'), 'NEGATIVE',
+            'UNKNOWN'
+        ) AS her2
+    FROM clinical_data_derived
+    WHERE cancer_study_identifier = '<study_id>'
+      AND attribute_name IN ('HR_POSITIVE', 'HER2_POSITIVE')
+    GROUP BY patient_unique_id
+)
+GROUP BY subtype
+ORDER BY patients DESC;
+```
+
+Always state the exact classification rule and how blank/unknown values (`QUESTION_LEFT_BLANK`, `Unknown`, `Equivocal`, etc.) were handled.
+
+**Reconciling conflicting counts:** If a subtype count changes after fixing a query or the user asks why two numbers from earlier turns differ, explicitly explain which definition, missing-value rule, or counting unit (patient vs sample) produced each count — never silently replace an earlier number with a new one.
+
 ## Finding Studies by Cancer Type
 
 When searching for studies about a specific cancer type (e.g., "glioblastoma studies"), **always start with `search_oncotree()`** to resolve the correct OncoTree codes.

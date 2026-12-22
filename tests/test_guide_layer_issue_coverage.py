@@ -94,3 +94,16 @@ def test_common_pitfalls_cover_crc_sidedness_not_colon_vs_rectum():
     assert "not the same as colon vs rectum" in pitfalls
     assert "I should not substitute colon-vs-rectum" in pitfalls
     assert "subsite-level" in pitfalls
+
+
+def test_clinical_guide_covers_receptor_subtype_consistency():
+    clinical = server._clinical_data_guide_text()
+
+    assert "Receptor-Status Subtypes (Patient-Level, Explicit Missing Values)" in clinical
+    assert "GROUP BY patient_unique_id" in clinical
+    assert "QUESTION_LEFT_BLANK" in clinical
+    assert "Unknown / Incomplete" in clinical
+    assert "HER2+" in clinical
+    assert "TNBC" in clinical
+    assert "Reconciling conflicting counts" in clinical
+    assert "never silently replace an earlier number" in clinical
