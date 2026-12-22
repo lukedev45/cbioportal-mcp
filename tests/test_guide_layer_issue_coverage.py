@@ -94,3 +94,20 @@ def test_common_pitfalls_cover_crc_sidedness_not_colon_vs_rectum():
     assert "not the same as colon vs rectum" in pitfalls
     assert "I should not substitute colon-vs-rectum" in pitfalls
     assert "subsite-level" in pitfalls
+
+
+def test_study_data_type_discovery_includes_sample_oncotree_studies():
+    filtering = server._load_resource("sample-filtering-guide.md")
+    prompt = server._load_resource("system-prompt.md")
+
+    assert "ONCOTREE_CODE" in filtering
+    assert "JOIN cancer_study cs USING (cancer_study_identifier)" in filtering
+    assert "mixed" in filtering
+    assert "Never claim a closed count" in filtering
+    assert "type_of_cancer_id" in filtering
+    assert "nsclc_tcga_broad_2016" in filtering
+    assert "lung_msk_mind_2020" in filtering
+
+    assert "ONCOTREE_CODE" in prompt
+    assert "mixed" in prompt
+    assert "never claim a closed count from `type_of_cancer_id` alone" in prompt

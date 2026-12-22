@@ -51,7 +51,7 @@ WHERE
 
 Use this when the user asks *"which studies have mutation and copy-number data for X"*, *"studies with expression for Y"*, *"is there any imaging data"*, or any *"studies with Z data"* question. `cancer_study` has one precomputed sample count per data type — filter on them. No join and no schema exploration needed. These are the same counts as the portal's study list and its "Data type" filter.
 
-**Canonical query — studies with ALL requested data types for a cancer type:**
+**Step 1 — Dedicated studies for that cancer type (study-level `type_of_cancer_id`):**
 
 ```sql
 SELECT
@@ -61,10 +61,39 @@ SELECT
     mutation_sample_count,
     cna_sample_count
 FROM cancer_study
-WHERE type_of_cancer_id = 'luad'          -- ← OncoTree code from search_oncotree
+WHERE type_of_cancer_id = 'luad'          -- ← lowercase OncoTree code from search_oncotree
   AND mutation_sample_count > 0           -- ← one condition per required data type
   AND cna_sample_count > 0
 ORDER BY sample_count DESC;
+```
+
+**Step 2 — Broader and pan-cancer studies containing samples of that cancer type:**
+
+When the user asks which studies **include `<cancer type>` samples** with data types Y, Step 1 alone misses studies typed `nsclc`, `lung`, or `mixed` (e.g. pan-lung and pan-cancer cohorts) that still hold samples of that type. Run this second query against sample-level `ONCOTREE_CODE` joined to `cancer_study`:
+
+```sql
+SELECT
+    cs.cancer_study_identifier,
+    cs.name,
+    cs.type_of_cancer_id,
+    uniqExact(cd.sample_unique_id) AS matching_samples,
+    cs.sample_count,
+    cs.mutation_sample_count,
+    cs.cna_sample_count
+FROM clinical_data_derived cd
+JOIN cancer_study cs USING (cancer_study_identifier)
+WHERE cd.attribute_name = 'ONCOTREE_CODE'
+  AND cd.attribute_value IN ('LUAD')    -- uppercase OncoTree code(s) from search_oncotree (include descendants when relevant)
+  AND cs.mutation_sample_count > 0      -- one condition per required data type
+  AND cs.cna_sample_count > 0
+GROUP BY
+    cs.cancer_study_identifier,
+    cs.name,
+    cs.type_of_cancer_id,
+    cs.sample_count,
+    cs.mutation_sample_count,
+    cs.cna_sample_count
+ORDER BY matching_samples DESC;
 ```
 
 **Data type → column** (a count of 0 means the study doesn't have that data):
@@ -86,17 +115,20 @@ ORDER BY sample_count DESC;
 
 **Rules:**
 
-- **Resolve the cancer type first** via `search_oncotree(term)`; use the returned `type_of_cancer_id` (lowercase) in the WHERE clause. Don't `ILIKE '%lung%'`.
+- **Resolve the cancer type first** via `search_oncotree(term)`. Note the casing difference: `cancer_study.type_of_cancer_id` is lowercase (`'luad'`), while `clinical_data_derived` `ONCOTREE_CODE` is uppercase (`'LUAD'`). Don't `ILIKE '%lung%'`.
+- **Dedicated vs sample-level questions:** For studies *dedicated* to cancer type X, Step 1 suffices. For questions asking which studies **include `<cancer type>` samples** with data types Y, run **both** Step 1 and Step 2.
+- **Separate dedicated, broader, and pan-cancer cohorts:** Label dedicated studies (matching `type_of_cancer_id`) separately from broader parent-organ cohorts (e.g. `nsclc`, `lung`) and pan-cancer cohorts (`mixed`), reporting each study's matching `ONCOTREE_CODE` sample count alongside its study-wide data-type counts. Note that Step 2 confirms the study has those profiles overall; it does not guarantee every matching sample is profiled in both.
+- **Never claim a closed count** (e.g. "Fourteen studies") from `cancer_study.type_of_cancer_id` alone — studies typed `nsclc`, `lung`, or `mixed` can also hold samples of that type.
 - **ALL vs ANY:** AND the conditions for "study has all of these types"; OR them for "at least one".
-- Report the counts, not just the study names: "TCGA LUAD PanCancer: 566 samples with mutations, 511 with CNA".
-- Do NOT `clickhouse_list_tables` or `clickhouse_list_table_columns` first — this query is the schema you need.
-- Do NOT run per-study probing queries. One query returns the whole list.
+- Report the counts, not just the study names: state each study's data-type counts (and matching `ONCOTREE_CODE` sample count for broader/pan-cancer cohorts).
+- Do NOT `clickhouse_list_tables` or `clickhouse_list_table_columns` first — these queries are the schema you need.
+- Do NOT run per-study probing queries. One query per step returns the whole list.
 
 **Worked example — "Which cBioPortal studies include lung adenocarcinoma samples with mutation and copy-number data?"**
 
-1. `search_oncotree("lung adenocarcinoma")` → `LUAD`
-2. Run the canonical query above with `type_of_cancer_id = 'luad'`
-3. Return the list of studies with their sample counts, and use `list_studies(search="<id>")` (or the navigator) only if the user then wants details on a specific one
+1. `search_oncotree("lung adenocarcinoma")` → `LUAD` (include descendant codes if relevant).
+2. Run **both** Step 1 (`type_of_cancer_id = 'luad'`) and Step 2 (`attribute_name = 'ONCOTREE_CODE' AND attribute_value IN ('LUAD')` joined to `cancer_study`), each with `mutation_sample_count > 0 AND cna_sample_count > 0`.
+3. Present dedicated `luad` studies separately from broader lung/NSCLC cohorts (e.g. `nsclc_tcga_broad_2016`, `lung_msk_mind_2020`) and pan-cancer `mixed` cohorts (e.g. `msk_impact_2017`, `msk_chord_2024`), reporting the LUAD sample count per study without claiming a closed count from `type_of_cancer_id` alone. Use `list_studies(search="<id>")` (or the navigator) only if the user then wants details on a specific study.
 
 ## Sample Type Filtering
 
