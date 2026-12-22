@@ -94,3 +94,16 @@ def test_common_pitfalls_cover_crc_sidedness_not_colon_vs_rectum():
     assert "not the same as colon vs rectum" in pitfalls
     assert "I should not substitute colon-vs-rectum" in pitfalls
     assert "subsite-level" in pitfalls
+
+
+def test_sample_filtering_guide_covers_relapse_vs_diagnosis_comparisons():
+    filtering = server._load_resource("sample-filtering-guide.md")
+
+    assert "Diagnosis / Primary vs Relapse / Recurrence Comparisons" in filtering
+    assert "SAMPLE_TYPE" in filtering
+    assert "DISEASE_STATE" in filtering
+    assert "-03" in filtering and "-04" in filtering and "-40" in filtering
+    assert "BLL" in filtering and "TLL" in filtering
+    assert "ONCOTREE_CODE" in filtering
+    assert "Group Comparison" in filtering
+    assert "never silently pool" in filtering

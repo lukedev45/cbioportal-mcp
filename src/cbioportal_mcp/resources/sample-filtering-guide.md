@@ -137,6 +137,30 @@ GROUP BY attribute_value
 ORDER BY sample_count DESC;
 ```
 
+### 4. Diagnosis / Primary vs Relapse / Recurrence Comparisons
+
+When comparing diagnosis/primary versus relapse/refractory/recurrent mutation frequencies across one or more candidate studies:
+
+1. **Check which studies actually have relapse/recurrent samples first.** In one query across candidate studies, inspect `SAMPLE_TYPE` (and check `clinical_attribute_meta` for disease-state attributes such as `DISEASE_STATE`, `SAMPLE_CLASS`, or `TUMOR_STAGE`) before querying mutations or pooling cohorts:
+
+```sql
+SELECT
+    cancer_study_identifier,
+    attribute_value AS sample_type,
+    uniqExact(sample_unique_id) AS samples
+FROM clinical_data_derived
+WHERE cancer_study_identifier IN ('<study_1>', '<study_2>')
+  AND attribute_name = 'SAMPLE_TYPE'
+GROUP BY cancer_study_identifier, sample_type
+ORDER BY cancer_study_identifier, samples DESC;
+```
+
+2. **Verify TARGET barcode tissue codes before using them.** In TARGET studies, sample barcode tissue codes (`-03` / `-09` primary vs `-04` / `-40` recurrent) may distinguish diagnosis from relapse, but only use them if confirmed against the study's clinical metadata (`SAMPLE_TYPE` or study guide). Never guess relapse status from unverified ID suffixes.
+3. **Restrict to the requested subtype.** Resolve the subtype via `search_oncotree` (e.g., B-ALL → `BLL`, T-ALL → `TLL`) and filter by `ONCOTREE_CODE` (or `CANCER_TYPE_DETAILED`). Explicitly state when a study mixes subtypes (such as B-ALL and T-ALL) and exclude the unrequested subtype from both numerator and denominator.
+4. **Compare per group — never silently pool:**
+   - When both diagnosis/primary and relapse/recurrent groups exist for the requested subtype, compute per-group gene-specific mutation frequencies (altered / profiled within each group) and hand off statistical significance testing to cBioPortal Group Comparison / R / Python (`cbioportal://statistical-tests-guide`).
+   - When relapse/refractory samples are absent or unlabelled in the checked studies, state the gap explicitly and list the checked studies with their available `SAMPLE_TYPE` values. Do **not** fall back to pooling multiple studies into one unstratified frequency table.
+
 ## Cancer Type Filtering
 
 ### 1. Broad vs Detailed Cancer Types
