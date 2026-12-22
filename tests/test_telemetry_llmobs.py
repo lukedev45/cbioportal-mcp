@@ -19,6 +19,9 @@ import asyncio
 import http.client
 import json
 import logging
+import os
+import sys
+import types
 from unittest.mock import patch
 
 import anyio
@@ -49,20 +52,38 @@ def _reset_llmobs_warning():
     telemetry._llmobs_failure_logged = False
 
 
+def _set_apm_tracing_enabled(monkeypatch, enabled: bool) -> None:
+    """Toggle APM tracing across ddtrace 4.13-4.14 (env var) and 4.15+ (standalone_config)."""
+    if enabled:
+        monkeypatch.delenv("DD_APM_TRACING_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("DD_APM_TRACING_ENABLED", "false")
+    try:
+        from ddtrace.internal.settings.standalone import standalone_config
+    except ImportError:
+        return
+    monkeypatch.setattr(standalone_config, "apm_tracing_enabled", enabled)
+
+
 @pytest.fixture
 def llmobs_events(monkeypatch):
     """Enable the real LLMObs SDK and capture the span events it would export."""
     # Route finished LLMObs spans straight to the LLMObs span writer (instead of
     # riding an APM trace) and drop the APM trace itself.
-    monkeypatch.setenv("DD_APM_TRACING_ENABLED", "false")
+    _set_apm_tracing_enabled(monkeypatch, False)
     assert not LLMObs.enabled
     LLMObs.enable(
         agent_service="cbioportal-mcp-test",
         agentless_enabled=False,
         integrations_enabled=False,
     )
+    assert LLMObs._instance._export_mode == "llmobs_agent_proxy"
     events: list[dict] = []
-    monkeypatch.setattr(LLMObs._instance._llmobs_span_writer, "enqueue", events.append)
+    monkeypatch.setattr(
+        LLMObs._instance._llmobs_span_writer,
+        "enqueue",
+        lambda event, *_args, **_kwargs: events.append(event),
+    )
     try:
         yield events
     finally:
@@ -89,7 +110,7 @@ def prod_mode_spans(monkeypatch):
     monkeypatch.setattr(_llmobs.telemetry_writer, "enable_agentless_client", lambda *a, **k: None)
     monkeypatch.setattr(ddtrace.config, "_dd_api_key", ddtrace.config._dd_api_key)
     monkeypatch.setattr(ddtrace.config, "_llmobs_agentless_enabled", None)
-    monkeypatch.delenv("DD_APM_TRACING_ENABLED", raising=False)
+    _set_apm_tracing_enabled(monkeypatch, True)
 
     assert not LLMObs.enabled
     LLMObs.enable(
@@ -411,3 +432,18 @@ def test_cancelled_call_finishes_span_with_error(llmobs_events):
     assert event["name"] == "mcp.tool.slow"
     assert event["status"] == "error"
     assert event["meta"]["error"]["type"].endswith("CancelledError")
+
+
+def test_set_apm_tracing_enabled_updates_standalone_config(monkeypatch):
+    fake_config = types.SimpleNamespace(apm_tracing_enabled=True)
+    fake_module = types.ModuleType("ddtrace.internal.settings.standalone")
+    fake_module.standalone_config = fake_config
+    monkeypatch.setitem(sys.modules, "ddtrace.internal.settings.standalone", fake_module)
+
+    _set_apm_tracing_enabled(monkeypatch, False)
+    assert os.environ["DD_APM_TRACING_ENABLED"] == "false"
+    assert fake_config.apm_tracing_enabled is False
+
+    _set_apm_tracing_enabled(monkeypatch, True)
+    assert "DD_APM_TRACING_ENABLED" not in os.environ
+    assert fake_config.apm_tracing_enabled is True

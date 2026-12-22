@@ -6,3 +6,9 @@ def test_readme_links_current_system_prompt_file():
 
     assert "src/cbioportal_mcp/resources/system-prompt.md" in readme
     assert "src/cbioportal_mcp/prompts/cbioportal_prompt.py" not in readme
+
+
+def test_readme_dev_install_includes_dev_extra():
+    readme = Path("README.md").read_text(encoding="utf-8")
+
+    assert 'pip install -e ".[dev]"' in readme

@@ -26,7 +26,7 @@ pip install --upgrade pip
 pip install -e .
 
 # Or install with development dependencies
-pip install -e "."
+pip install -e ".[dev]"
 ```
 
 ## Configuration
