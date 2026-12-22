@@ -94,3 +94,24 @@ def test_common_pitfalls_cover_crc_sidedness_not_colon_vs_rectum():
     assert "not the same as colon vs rectum" in pitfalls
     assert "I should not substitute colon-vs-rectum" in pitfalls
     assert "subsite-level" in pitfalls
+
+
+def test_capabilities_and_large_table_guidance_prevents_memory_transcription():
+    prompt = server._load_resource("system-prompt.md")
+    pitfalls = server.read_guide.fn.__wrapped__("cbioportal://common-pitfalls#19")
+    faq = server._faq_guide_text()
+
+    for text in (prompt, pitfalls):
+        assert "cbioportal://common-pitfalls#19" in prompt
+        assert "from memory" in text
+        assert "placeholder script" in text
+        assert "ORDER BY" in text
+        assert "LIMIT" in text and "OFFSET" in text
+        assert "DataHub" in text
+        assert "Clinical Data" in text
+
+    assert "never offer or promise plots/figures" in prompt
+    assert "downloadable CSV/TSV files" in prompt
+    assert "datahub.assets.cbioportal.org" in pitfalls
+    assert "from memory" in faq
+    assert "ORDER BY" in faq and "LIMIT" in faq and "OFFSET" in faq

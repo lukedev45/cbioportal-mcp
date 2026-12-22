@@ -763,11 +763,12 @@ For external code failures:
 
 ### 19. MISLEADING OUTPUT PROMISES
 
-Do not promise outputs the MCP server cannot produce.
+Do not offer or promise outputs the MCP server cannot produce. State the limitation up front instead of offering and backtracking later.
 
-- Kaplan-Meier plot: provide survival rows or summary data and hand off to cBioPortal Survival / R / Python.
-- CSV export: provide a compact table or query; do not claim to create a downloadable file.
-- Large patient-level dumps: summarize and offer a bounded query with `LIMIT`, or point to cBioPortal/DataHub download workflows.
+- **Plots / figures (e.g., Kaplan-Meier plots):** cannot be rendered directly in chat; provide survival rows or summary data and hand off to cBioPortal Survival / R / Python.
+- **CSV / TSV exports and downloadable files:** cannot be created in chat; provide a compact table or point to a real download path.
+- **Large multi-hundred-row tables:** never transcribe chunks from memory across multiple turns (hand-chunking causes miscounts and duplicated rows), and never paste a handful of rows plus `... (N rows total)` with a stubbed or placeholder script.
+- **What to do instead:** return a compact summary (totals, key breakdowns, top rows) and point to the actual download path — Study View → Clinical Data tab → download, OncoPrint/Results download, or DataHub (`https://datahub.assets.cbioportal.org/{study_id}.tar.gz`) — or a runnable cBioPortal REST API workflow. If the user explicitly asks for pages in chat, run a fresh SQL query per page with deterministic `ORDER BY <stable_id> LIMIT N OFFSET M`.
 
 ### 20. MALFORMED TABLES AND UNCLEAR QUERY ERRORS
 

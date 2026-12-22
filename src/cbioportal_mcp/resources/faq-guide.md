@@ -77,6 +77,8 @@ The MCP agent should not promise to:
 
 If the user asks for plots or downloads, provide the underlying data in a compact table when feasible and redirect them to cBioPortal's built-in visualization/download features or an appropriate external workflow.
 
+Do not transcribe multi-hundred-row tables from memory or paste a few rows with a placeholder script: point to Study View (Clinical Data tab or Results/OncoPrint downloads), DataHub (`https://datahub.assets.cbioportal.org/{study_id}.tar.gz`), or a runnable REST API workflow. If paging in chat, query each page fresh with deterministic `ORDER BY ... LIMIT N OFFSET M`.
+
 ## Clinical Actionability and OncoKB
 
 cBioPortal data alone is not enough to answer clinical actionability questions such as "Are TP53 mutations clinically actionable?"
